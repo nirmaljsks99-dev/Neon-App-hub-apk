@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Neon App Hub - Admin Panel</title>
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;700&display=swap" rel="stylesheet">
+<style>
+body {
+  margin: 0;
+  background: #0e0e0e;
+  background-image:
+    radial-gradient(circle at top left, rgba(159,0,255,0.2), transparent 30%),
+    radial-gradient(circle at bottom right, rgba(0,255,255,0.2), transparent 30%);
+  font-family: 'Poppins', sans-serif;
+  color: #fff;
+}
+header {
+  background: rgba(20,20,30,0.5);
+  backdrop-filter: blur(10px);
+  border-bottom: 1px solid rgba(255,255,255,0.2);
+  display: flex; justify-content: space-between; align-items: center;
+  padding: 10px 20px;
+}
+h1 {
+  font-size: 1.4rem;
+  background: linear-gradient(90deg, #ff00ff, #9f00ff, #00ffff);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+button {
+  border-radius: 50px; border: none;
+  padding: 8px 18px; cursor: pointer; color: #fff;
+  background: linear-gradient(90deg, #9f00ff, #ff00ff);
+  transition: transform 0.2s;
+}
+button:hover { transform: scale(1.05); }
+
+/* Auth */
+#authBox {
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  height: 100vh;
+}
+.auth-box {
+  background: rgba(20,20,30,0.5);
+  backdrop-filter: blur(12px);
+  border-radius: 25px;
+  border: 1px solid rgba(255,255,255,0.2);
+  padding: 30px;
+  width: 90%; max-width: 400px;
+}
+.auth-box input {
+  width: 100%; margin-bottom: 15px; padding: 10px;
+  border-radius: 15px; border: none;
+  background: rgba(0,0,0,0.4); color: #fff;
+}
+.auth-box button {
+  width: 100%;
+}
+
+/* Dashboard */
+#dashboard {
+  display: none;
+  padding: 20px;
+}
+.section {
+  margin-top: 20px;
+  background: rgba(20,20,30,0.5);
+  backdrop-filter: blur(12px);
+  border-radius: 25px;
+  border: 1px solid rgba(255,255,255,0.2);
+  padding: 20px;
+}
+.item {
+  border-bottom: 1px solid rgba(255,255,255,0.1);
+  padding: 10px 0;
+}
+.item:last-child { border-bottom: none; }
+.item h3 {
+  margin: 5px 0;
+  background: linear-gradient(90deg, #ff00ff, #9f00ff, #00ffff);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+.action-btn {
+  margin-right: 10px;
+  padding: 5px 12px;
+  border-radius: 50px;
+  background: transparent;
+  border: 1px solid rgba(255,255,255,0.2);
+  box-shadow: 0 0 10px rgba(255,0,255,0.3);
+}
+.action-btn:hover {
+  background: linear-gradient(90deg, #9f00ff, #ff00ff);
+}
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Neon App Hub - Admin Panel</h1>
+  <button id="logoutBtn" onclick="logout()">Logout</button>
+</header>
+
+<div id="authBox">
+  <div class="auth-box">
+    <h2>Admin Login</h2>
+    <input type="email" id="email" placeholder="Email">
+    <input type="password" id="password" placeholder="Password">
+    <button onclick="login()">Login</button>
+  </div>
+</div>
+
+<div id="dashboard">
+  <div class="section">
+    <h2>Pending Submissions</h2>
+    <div id="pendingList"></div>
+  </div>
+
+  <div class="section">
+    <h2>Published Items</h2>
+    <div id="publishedList"></div>
+  </div>
+</div>
+
+<!-- Firebase -->
+<script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-app.js"></script>
+<script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-auth.js"></script>
+<script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-database.js"></script>
+<script>
+// --- 🔥 FIREBASE CONFIG ---
+const firebaseConfig = {
+  apiKey: "AIzaSyDxnILCKt2H0TRpy9wZY0WlSPV9LAiTHnk",
+  authDomain: "it-s-our.firebaseapp.com",
+  databaseURL: "https://it-s-our-default-rtdb.firebaseio.com",
+  projectId: "it-s-our",
+  storageBucket: "it-s-our.firebasestorage.app",
+  messagingSenderId: "105760186029",
+  appId: "1:105760186029:web:4b727b5ac2d92d51a03024"
+};
+// Named instance for Admin
+const adminApp = firebase.initializeApp(firebaseConfig, "adminApp");
+const db = adminApp.database();
+const auth = adminApp.auth();
+
+const authBox = document.getElementById("authBox");
+const dashboard = document.getElementById("dashboard");
+
+function login() {
+  const email = document.getElementById("email").value.trim();
+  const password = document.getElementById("password").value.trim();
+  auth.signInWithEmailAndPassword(email, password)
+    .then(() => { authBox.style.display = "none"; dashboard.style.display = "block"; })
+    .catch(e => alert(e.message));
+}
+
+function logout() {
+  auth.signOut().then(() => { dashboard.style.display = "none"; authBox.style.display = "flex"; });
+}
+
+auth.onAuthStateChanged(user => {
+  if (user) { authBox.style.display = "none"; dashboard.style.display = "block"; loadData(); }
+  else { authBox.style.display = "flex"; dashboard.style.display = "none"; }
+});
+
+function loadData() {
+  db.ref("pendingSubmissions").on("value", snap => {
+    const pending = document.getElementById("pendingList");
+    pending.innerHTML = "";
+    snap.forEach(c => {
+      const v = c.val();
+      const div = document.createElement("div");
+      div.className = "item";
+      div.innerHTML = `
+        <h3>${v.title}</h3>
+        <p>Type: ${v.type}</p>
+        <p>Submitter: ${v.submitterName} (${v.submitterEmail})</p>
+        <button class="action-btn" onclick="approve('${c.key}')">Approve</button>
+        <button class="action-btn" onclick="reject('${c.key}')">Reject</button>
+      `;
+      pending.appendChild(div);
+    });
+  });
+
+  db.ref("items").on("value", snap => {
+    const published = document.getElementById("publishedList");
+    published.innerHTML = "";
+    snap.forEach(c => {
+      const v = c.val();
+      const div = document.createElement("div");
+      div.className = "item";
+      div.innerHTML = `
+        <h3>${v.title}</h3>
+        <p>Type: ${v.type}</p>
+        <p>Submitter: ${v.submitterName || "Admin"}</p>
+        <button class="action-btn" onclick="deleteItem('${c.key}')">Delete</button>
+      `;
+      published.appendChild(div);
+    });
+  });
+}
+
+function approve(id) {
+  db.ref("pendingSubmissions/" + id).once("value").then(snap => {
+    const data = snap.val();
+    if (!data) return;
+    db.ref("items").push(data);
+    db.ref("pendingSubmissions/" + id).remove();
+
+    // Notify user
+    const userEmail = data.submitterEmail || "";
+    if (userEmail) {
+      const sanitized = userEmail.replace(/[.#$[\]]/g, "_");
+      db.ref("notifications/" + sanitized).push({
+        message: `Your game "${data.title}" has been approved and published!`
+      });
+    }
+  });
+}
+
+function reject(id) {
+  if (confirm("Are you sure you want to reject this submission?")) {
+    db.ref("pendingSubmissions/" + id).remove();
+  }
+}
+
+function deleteItem(id) {
+  if (confirm("Delete this published item?")) {
+    db.ref("items/" + id).remove();
+  }
+}
+</script>
+</body>
+</html>
